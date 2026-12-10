@@ -105,6 +105,16 @@ curl -X POST http://127.0.0.1:8000/solve \
 
 > The QAOA solver is not connected yet. For now, `/solve` only returns the number of nodes and edges it received.
 
+## Running the tests
+
+With the virtual environment active, from the backend folder:
+
+```bash
+pytest
+```
+
+The solver tests are in `tests/`. Add `-v` to see each test by name.
+
 ## Running with the frontend
 
 1. Start the backend as described above (port `8000`).
