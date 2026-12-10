@@ -2,7 +2,8 @@
 import numpy as np
 
 from solvers.noise_model import (
-    H_GATE, apply_1q_unitary, apply_phase, depolarize_1q, depolarize_2q, edge_cut_indicator, rx_matrix,
+    H_GATE, apply_1q_unitary, apply_phase, apply_readout, confusion_matrix, depolarize_1q, depolarize_2q,
+    edge_cut_indicator, rx_matrix, sample_counts,
 )
 
 X_GATE = np.array([[0, 1], [1, 0]], dtype=complex)
@@ -132,3 +133,48 @@ def test_two_qubit_noise_matches_pauli_formula():
 def test_two_qubit_noise_ignores_qubit_order():
     rho = random_rho(3, seed=9)
     assert np.allclose(depolarize_2q(rho, 0.3, 0, 2, 3), depolarize_2q(rho, 0.3, 2, 0, 3))
+
+
+# ── Readout errors ───────────────────────────────────────────────────────────
+# r01 = chance a true 0 is read as 1; r10 = chance a true 1 is read as 0.
+
+def test_no_readout_error_changes_nothing():
+    probs = np.random.default_rng(10).dirichlet(np.ones(8))
+    assert np.array_equal(apply_readout(probs, 0.0, 0.0, 3), probs)
+
+
+def test_readout_error_on_one_qubit():
+    assert np.allclose(apply_readout(np.array([1.0, 0.0]), 0.1, 0.2, 1), [0.9, 0.1])  # true 0
+    assert np.allclose(apply_readout(np.array([0.0, 1.0]), 0.1, 0.2, 1), [0.2, 0.8])  # true 1
+
+
+def test_readout_error_hits_every_qubit_independently():
+    # True state 00, each qubit misread as 1 with chance r.
+    r = 0.1
+    out = apply_readout(np.array([1.0, 0, 0, 0]), r, 0.0, 2)
+    assert np.allclose(out, [(1 - r) ** 2, r * (1 - r), (1 - r) * r, r ** 2])
+
+
+def test_readout_error_keeps_probabilities_valid():
+    probs = np.random.default_rng(11).dirichlet(np.ones(8))
+    out = apply_readout(probs, 0.05, 0.12, 3)
+    assert np.isclose(out.sum(), 1.0)
+    assert out.min() >= 0
+
+
+def test_readout_error_matches_full_matrix():
+    n = 3
+    probs = np.random.default_rng(12).dirichlet(np.ones(2 ** n))
+    M = confusion_matrix(0.05, 0.12)
+    full = np.kron(np.kron(M, M), M)
+    assert np.allclose(apply_readout(probs, 0.05, 0.12, n), full @ probs)
+
+
+# ── Shot sampling ────────────────────────────────────────────────────────────
+
+def test_sample_counts_adds_up_and_is_repeatable():
+    probs = np.array([0.5, 0.25, 0.25, 0.0])
+    counts = sample_counts(probs, 1000, seed=1)
+    assert counts.sum() == 1000
+    assert counts[3] == 0                                   # impossible state never appears
+    assert np.array_equal(counts, sample_counts(probs, 1000, seed=1))
