@@ -1,9 +1,12 @@
 """Tests for the density-matrix noise model (solvers/noise_model.py)."""
 import numpy as np
 
-from solvers.noise_model import H_GATE, apply_1q_unitary, apply_phase, edge_cut_indicator, rx_matrix
+from solvers.noise_model import (
+    H_GATE, apply_1q_unitary, apply_phase, depolarize_1q, depolarize_2q, edge_cut_indicator, rx_matrix,
+)
 
 X_GATE = np.array([[0, 1], [1, 0]], dtype=complex)
+PAULIS = [np.eye(2), X_GATE, np.array([[0, -1j], [1j, 0]]), np.diag([1.0, -1.0])]  # I, X, Y, Z
 
 
 def ket0_rho(n):
@@ -77,3 +80,55 @@ def test_phase_gate_matches_full_matrix():
     phase = np.exp(-1j * gamma * edge_cut_indicator(0, 2, n))
     D = np.diag(phase)
     assert np.allclose(apply_phase(rho, phase), D @ rho @ D.conj().T)
+
+
+# ── Depolarizing noise ───────────────────────────────────────────────────────
+# Convention (same as Qiskit): with probability p the qubit(s) are replaced by a fully random state.
+
+def test_zero_noise_changes_nothing():
+    rho = random_rho(3, seed=5)
+    assert np.array_equal(depolarize_1q(rho, 0.0, 1, 3), rho)
+    assert np.array_equal(depolarize_2q(rho, 0.0, 0, 2, 3), rho)
+
+
+def test_noise_keeps_a_valid_density_matrix():
+    rho = random_rho(3, seed=6)
+    for out in (depolarize_1q(rho, 0.3, 1, 3), depolarize_2q(rho, 0.3, 0, 2, 3)):
+        assert np.isclose(np.trace(out), 1.0)                 # probabilities still add to 1
+        assert np.allclose(out, out.conj().T)                 # still Hermitian
+        assert np.linalg.eigvalsh(out).min() > -1e-12         # no negative probabilities
+
+
+def test_full_one_qubit_noise_randomizes_only_that_qubit():
+    # |00> with qubit 0 fully depolarized: states 00 and 01 each 1/2; qubit 1 stays 0.
+    assert np.allclose(np.diag(depolarize_1q(ket0_rho(2), 1.0, 0, 2)).real, [0.5, 0.5, 0, 0])
+    assert np.allclose(np.diag(depolarize_1q(ket0_rho(2), 1.0, 1, 2)).real, [0.5, 0, 0.5, 0])
+
+
+def test_full_two_qubit_noise_randomizes_only_those_qubits():
+    # |000> with qubits 0 and 2 fully depolarized: states with qubit 1 = 0 each get 1/4.
+    probs = np.diag(depolarize_2q(ket0_rho(3), 1.0, 0, 2, 3)).real
+    assert np.allclose(probs, [0.25, 0.25, 0, 0, 0.25, 0.25, 0, 0])
+
+
+def test_one_qubit_noise_matches_pauli_formula():
+    # (1 - p) rho + p/4 * sum over I, X, Y, Z of P rho P
+    n, k, p = 3, 1, 0.3
+    rho = random_rho(n, seed=7)
+    ops = [full_operator(P, k, n) for P in PAULIS]
+    expected = (1 - p) * rho + p / 4 * sum(op @ rho @ op.conj().T for op in ops)
+    assert np.allclose(depolarize_1q(rho, p, k, n), expected)
+
+
+def test_two_qubit_noise_matches_pauli_formula():
+    # (1 - p) rho + p/16 * sum over all 16 two-qubit Paulis of P rho P
+    n, i, j, p = 3, 0, 2, 0.3
+    rho = random_rho(n, seed=8)
+    ops = [full_operator(Pa, i, n) @ full_operator(Pb, j, n) for Pa in PAULIS for Pb in PAULIS]
+    expected = (1 - p) * rho + p / 16 * sum(op @ rho @ op.conj().T for op in ops)
+    assert np.allclose(depolarize_2q(rho, p, i, j, n), expected)
+
+
+def test_two_qubit_noise_ignores_qubit_order():
+    rho = random_rho(3, seed=9)
+    assert np.allclose(depolarize_2q(rho, 0.3, 0, 2, 3), depolarize_2q(rho, 0.3, 2, 0, 3))
