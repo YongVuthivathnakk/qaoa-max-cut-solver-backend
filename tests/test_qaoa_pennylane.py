@@ -1,9 +1,15 @@
 """Cross-checks: the PennyLane solver (solvers/qaoa_pennylane.py) must agree with NumPy and Qiskit Aer."""
 import numpy as np
+import pennylane as qml
 import pytest
 
 from solvers.graph_utils import compute_costs
-from solvers.qaoa_pennylane import build_probs_fn, qaoa_probs_pennylane, run_qaoa_pennylane
+from solvers.noise_model import apply_readout, depolarize_1q, depolarize_2q
+from solvers.qaoa_density import measured_probs
+from solvers.qaoa_pennylane import (
+    build_probs_fn, depolarizing_2q_kraus, measured_probs_pennylane, qaoa_probs_pennylane, readout_kraus,
+    run_qaoa_pennylane,
+)
 from solvers.qaoa_solver import qaoa_state, run_qaoa
 from tests.test_qaoa_qiskit import aer_probs
 
@@ -109,3 +115,74 @@ def test_deadline_stops_the_pennylane_solver():
 
     with pytest.raises(Expired):
         run_qaoa_pennylane(4, K4, p=1, restarts=2, deadline=ExpiredDeadline())
+
+
+# ── Noise: each piece matches the NumPy noise model ──────────────────────────
+
+def random_rho(n, seed):
+    rng = np.random.default_rng(seed)
+    a = rng.normal(size=(2 ** n, 2 ** n)) + 1j * rng.normal(size=(2 ** n, 2 ** n))
+    rho = a @ a.conj().T
+    return rho / np.trace(rho)
+
+
+def apply_kraus(kraus, rho):
+    return sum(K @ rho @ K.conj().T for K in kraus)
+
+
+@pytest.mark.parametrize("kraus", [depolarizing_2q_kraus(0.3), readout_kraus(0.05, 0.12)], ids=["2q", "readout"])
+def test_kraus_sets_are_complete(kraus):
+    # sum of K^dag K = I means no probability leaks away.
+    assert np.allclose(sum(K.conj().T @ K for K in kraus), np.eye(len(kraus[0])))
+
+
+def test_pennylane_1q_depolarizing_matches_numpy_after_conversion():
+    # Qiskit-style strength p equals PennyLane's DepolarizingChannel(3p/4).
+    p1, rho = 0.2, random_rho(1, seed=30)
+    kraus = qml.DepolarizingChannel.compute_kraus_matrices(3 * p1 / 4)
+    assert np.allclose(apply_kraus(kraus, rho), depolarize_1q(rho, p1, 0, 1))
+
+
+def test_2q_depolarizing_kraus_matches_numpy():
+    p2, rho = 0.3, random_rho(2, seed=31)
+    assert np.allclose(apply_kraus(depolarizing_2q_kraus(p2), rho), depolarize_2q(rho, p2, 0, 1, 2))
+
+
+def test_readout_kraus_matches_numpy():
+    probs = np.array([0.7, 0.3])
+    out = apply_kraus(readout_kraus(0.05, 0.12), np.diag(probs).astype(complex))
+    assert np.allclose(np.real(np.diag(out)), apply_readout(probs, 0.05, 0.12, 1))
+
+
+# ── Noise: the full noisy circuit matches qaoa_density.measured_probs ────────
+
+NOISE_CASES = {
+    "gate_only": (0.01, 0.02, 0.0, 0.0),
+    "readout_only": (0.0, 0.0, 0.04, 0.08),
+    "weak": (0.01, 0.02, 0.02, 0.03),
+    "strong": (0.05, 0.10, 0.05, 0.08),
+}
+
+
+@pytest.mark.parametrize("graph", GRAPHS)
+@pytest.mark.parametrize("noise", NOISE_CASES)
+def test_noisy_pennylane_matches_numpy_noise_model(graph, noise):
+    n, edges = GRAPHS[graph]
+    params = np.array([0.7, 0.2, 0.4, 0.9])  # p=2
+    pennylane = measured_probs_pennylane(params, 2, n, edges, *NOISE_CASES[noise])
+    assert np.allclose(pennylane, measured_probs(params, 2, n, edges, *NOISE_CASES[noise]), atol=1e-10)
+    assert np.isclose(pennylane.sum(), 1.0)
+
+
+@pytest.mark.parametrize("scale", [3, 5])
+def test_noisy_pennylane_folding_matches_numpy(scale):
+    params = np.array([0.49, 0.28])
+    noise = NOISE_CASES["weak"]
+    assert np.allclose(measured_probs_pennylane(params, 1, 4, K4, *noise, scale=scale),
+                       measured_probs(params, 1, 4, K4, *noise, scale=scale), atol=1e-10)
+
+
+def test_noisy_circuit_with_zero_noise_matches_noiseless_pennylane():
+    params = np.array([0.49, 0.28])
+    assert np.allclose(measured_probs_pennylane(params, 1, 4, K4, 0, 0, 0, 0),
+                       qaoa_probs_pennylane(params, 1, 4, K4), atol=1e-10)
