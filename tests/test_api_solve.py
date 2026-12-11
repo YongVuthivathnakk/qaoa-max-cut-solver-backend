@@ -221,3 +221,53 @@ def test_noise_settings_are_checked_for_large_graphs():
     response = client.post("/api/solve", json={**nine_nodes, "noise": GATE_NOISE})
     assert response.status_code == 422
     assert "n ≤ 8" in str(response.json()["detail"])
+
+
+# ── /api/noise-sweep: the real sweep ─────────────────────────────────────────
+
+def sweep(graph: dict, kind: str, values: list, noise: dict, **settings) -> dict:
+    response = client.post("/api/noise-sweep", json={**graph, "restarts": 2, "noise": noise,
+                                                     "sweep": {"kind": kind, "values": values}, **settings})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_sweep_over_p2_loses_more_as_noise_grows():
+    points = sweep(FIVE_NODE, "p2", [0.1, 0.0, 0.05], {**GATE_NOISE, "p1": 0.0})["points"]
+    assert [pt["x"] for pt in points] == [0.0, 0.05, 0.1]                     # sorted
+    assert points[0]["noisy"] == pytest.approx(points[0]["ideal"], abs=1e-9)  # no noise at all at p2 = 0
+    noisy = [pt["noisy"] for pt in points]
+    assert noisy == sorted(noisy, reverse=True)
+
+
+def test_sweep_over_depth_without_noise_gets_better_with_depth():
+    body = sweep(K4, "p", [1, 2], NO_NOISE)
+    first, second = body["points"]
+    assert first["ideal"] == pytest.approx(3.6975 / 4, abs=1e-3)              # same as /api/solve at p = 1
+    assert second["ideal"] == pytest.approx(1.0, abs=1e-3)                     # p = 2 solves K4
+    assert body["random_guess_ratio"] == pytest.approx(0.75)
+
+
+def test_sweep_readout_fix_matches_ideal_at_every_point():
+    points = sweep(FIVE_NODE, "p2", [0.0], {**READOUT_ONLY, "train_on": "ideal"},
+                   mitigation={"readout": True})["points"]
+    for pt in points:
+        assert pt["readout"] == pytest.approx(pt["ideal"], abs=1e-9)
+        assert pt["zne"] is None and pt["readout_zne"] is None                 # not asked for
+
+
+def test_sweep_mitigation_moves_results_back_towards_ideal():
+    points = sweep(FIVE_NODE, "p2", [0.05, 0.1], MIXED_NOISE,
+                   mitigation={"readout": True, "zne": True})["points"]
+    for pt in points:
+        loss = pt["ideal"] - pt["noisy"]
+        assert abs(pt["ideal"] - pt["readout_zne"]) < loss
+
+
+def test_sweep_answers_503_when_every_slot_is_busy():
+    with ExitStack() as hold:
+        for _ in range(limits.MAX_CONCURRENT_SOLVES):
+            hold.enter_context(limits.solve_slot())
+        response = client.post("/api/noise-sweep", json={**K4, "noise": GATE_NOISE,
+                                                          "sweep": {"kind": "p", "values": [1]}})
+    assert response.status_code == 503

@@ -3,7 +3,7 @@
 The endpoints follow the API contract (models/request.py and models/response.py).
 /api/solve runs the real solvers: QAOA on Qiskit Aer, PennyLane or NumPy, plus the classical baselines, and
 with "noise" set, the noisy density-matrix simulation with error mitigation.
-Still sample data (sample_data.py) until the next Backend 2 task: /api/noise-sweep (B2.9).
+/api/noise-sweep repeats the noisy solve over a list of depths p or 2-qubit noise levels p2.
 """
 import numpy as np
 from fastapi import FastAPI
@@ -13,9 +13,8 @@ from limits import solve_slot
 from models.request import MitigationConfig, NoiseConfig, NoiseSweepRequest, ObjectiveConfig, SolveRequest
 from models.response import (
     ClassicalResult, CvarResult, GateCount, GraphInfo, MitigatedPoint, NoisePoint, NoiseResult, QAOAResult,
-    SolveResponse, SweepResponse, ZneDetail,
+    SolveResponse, SweepPoint, SweepResponse, ZneDetail,
 )
-from sample_data import sample_noise_sweep
 from solvers import classical
 from solvers.graph_utils import bitstr, compute_costs
 from solvers.mitigation import readout_mitigate, run_zne
@@ -51,7 +50,8 @@ def solve(request: SolveRequest) -> SolveResponse:
 
 @app.post("/api/noise-sweep", response_model=SweepResponse)
 def noise_sweep(request: NoiseSweepRequest) -> SweepResponse:
-    return sample_noise_sweep(request)
+    with solve_slot() as deadline:
+        return _noise_sweep(request, deadline)
 
 
 # ── /api/solve ────────────────────────────────────────────────────────────────
@@ -218,3 +218,38 @@ def _noise_result(n, edges, costs, p, restarts, seed, nc: NoiseConfig, mc: Mitig
         mitigated=mitigated,
         cvar=cvar_result,
     )
+
+
+# ── /api/noise-sweep ──────────────────────────────────────────────────────────
+
+def _noise_sweep(request: NoiseSweepRequest, deadline) -> SweepResponse:
+    n = len(request.nodes)
+    edges = [tuple(e) for e in request.edges]
+    costs = compute_costs(n, edges)
+    max_cut = float(costs.max())
+    nc, mc, oc = request.noise, request.mitigation, request.objective
+    ratio = lambda value: value / max_cut if max_cut > 0 else 0.0
+
+    points: list[SweepPoint] = []
+    prev_params, prev_p = None, None
+    for x in sorted(request.sweep.values):
+        if request.sweep.kind == "p":
+            # each depth starts from the best angles of the depth before (warm start)
+            p, p2 = int(x), nc.p2
+            warm = prev_params if prev_p is not None and prev_p < p else None
+        else:
+            p, p2, warm = 1, float(x), None
+        params = _optimize_noisy(n, edges, costs, p, request.restarts, request.seed, nc, oc,
+                                 p2=p2, warm_start=warm, deadline=deadline)["params"]
+        prev_params, prev_p = params, p
+        ev = _evaluate(params, n, edges, costs, p, nc, mc, p2=p2, deadline=deadline)
+        points.append(SweepPoint(
+            x=float(x),
+            ideal=ratio(float(ev["ideal"] @ costs)),
+            noisy=ratio(float(ev["noisy"] @ costs)),
+            readout=ratio(float(ev["readout"] @ costs)) if "readout" in ev else None,
+            zne=ratio(ev["zne"]["extrapolated"]) if "zne" in ev else None,
+            readout_zne=ratio(ev["readout+zne"]["extrapolated"]) if "readout+zne" in ev else None,
+        ))
+
+    return SweepResponse(random_guess_ratio=ratio(len(edges) / 2), points=points)
