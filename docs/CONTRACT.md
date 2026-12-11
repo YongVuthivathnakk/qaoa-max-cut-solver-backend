@@ -4,9 +4,20 @@ How the frontend and backend talk. The source of truth is the Pydantic models in
 `models/response.py`; [`openapi.json`](openapi.json) is generated from them. **Never hand-write API types:
 generate them from `openapi.json`.**
 
-> **Status: sample data.** All three endpoints already accept and return the final shapes, but
-> `/api/solve` and `/api/noise-sweep` return made-up (internally consistent) numbers until the real solvers are
-> connected. The shapes will not change when that happens.
+> **Status: live.** All three endpoints run the real solvers (QAOA on Qiskit Aer, PennyLane or NumPy; the
+> noisy density-matrix simulation with error mitigation; the classical baselines). The shapes are the same as
+> in the sample-data version, so types generated earlier still work.
+
+### How long a request takes
+
+| Request | Typical time |
+|---|---|
+| `/api/solve` without noise, depth 1 | under 1 s (up to a few seconds at 12 nodes or depth 3) |
+| `/api/solve` with noise, up to 6 nodes, depth 1 | a few seconds |
+| `/api/solve` with noise, 7–8 nodes or depth ≥ 2 | tens of seconds; 8 nodes at depth ≥ 2 usually hits the time limit (504) |
+| `/api/noise-sweep` | about one noisy solve per sweep value |
+
+Show a loading state while waiting, and don't let the frontend's fetch give up before the server's 60 s limit.
 
 ## Base URL
 
@@ -115,8 +126,8 @@ points[]   { x, ideal, noisy, readout?, zne?, readout_zne? }   sorted by x; valu
 | Status | When | Body |
 |---|---|---|
 | 422 | The request breaks a rule above | `{"detail": [{ "loc": [...], "msg": "...", ... }]}`; `msg` is readable, show it to the user |
-| 503 | *(coming in Part C)* The server is busy with other solves | `{"detail": "..."}`, retry after the `Retry-After` header |
-| 504 | *(coming in Part C)* The solve went over the time limit | `{"detail": "..."}` |
+| 503 | The server is busy with other solves (2 at a time by default) | `{"detail": "..."}`; retry after the number of seconds in the `Retry-After` header |
+| 504 | The solve went over the time limit (60 s by default) | `{"detail": "..."}`; the message suggests fewer restarts, a lower `p` or a smaller graph, so show it to the user |
 
 ## Generating the frontend types
 

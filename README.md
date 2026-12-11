@@ -91,10 +91,26 @@ curl -X POST http://127.0.0.1:8000/api/solve \
   -d '{"nodes": [0,1,2,3], "edges": [[0,1],[1,2],[2,3],[3,0]], "backend": "pennylane"}'
 ```
 
-> The solvers are not connected to the API yet. For now, `/api/solve` and `/api/noise-sweep` return sample data
-> in the final format.
+Both endpoints run the real solvers. A noisy solve on a large graph can take tens of seconds; requests over
+60 s are stopped with a 504 (see "How long a request takes" in [docs/CONTRACT.md](docs/CONTRACT.md)).
 
 After changing `models/` or the endpoints, regenerate the contract file with `python scripts/export_openapi.py`.
+
+## Running with Docker
+
+```bash
+docker build -t qaoa-backend .
+docker run -p 8000:8000 qaoa-backend
+```
+
+The API is then at http://localhost:8000, the same as above. Settings can be changed with environment
+variables, e.g. `docker run -p 8000:8000 -e REQUEST_TIME_LIMIT_SECONDS=120 qaoa-backend`:
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `PORT` | 8000 | Port the server listens on |
+| `REQUEST_TIME_LIMIT_SECONDS` | 60 | Longest a solve may run before it gets a 504 |
+| `MAX_CONCURRENT_SOLVES` | 2 | Solves at the same time before new ones get a 503 |
 
 ## Running the tests
 
