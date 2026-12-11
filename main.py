@@ -1,8 +1,17 @@
+"""FastAPI application for the QAOA Max-Cut solver.
+
+The endpoints follow the API contract (models/request.py and models/response.py). For now /api/solve and
+/api/noise-sweep return sample data (sample_data.py) so the frontend can be built against the real shapes;
+Part B of the Backend 2 plan connects the real solvers.
+"""
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
 
-app = FastAPI(title="QAOA Max-Cut Solver API")
+from models.request import NoiseSweepRequest, SolveRequest
+from models.response import SolveResponse, SweepResponse
+from sample_data import sample_noise_sweep, sample_solve
+
+app = FastAPI(title="QAOA Max-Cut Solver API", version="0.1.0")
 
 # Lets the Next.js dev server (port 3000) call this API
 app.add_middleware(
@@ -12,15 +21,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-class Graph(BaseModel):
-    num_nodes: int
-    edges: list[tuple[int, int]]
 
-@app.get("/health")
+@app.get("/api/health")
 def health():
     return {"status": "ok"}
 
-@app.post("/solve")
-def solve(graph: Graph):
-    # Placeholder: replace with the QAOA solver
-    return {"num_nodes": graph.num_nodes, "num_edges": len(graph.edges)}
+
+# exclude_unset leaves out fields that don't apply, e.g. no "noise" key when noise is off
+@app.post("/api/solve", response_model=SolveResponse, response_model_exclude_unset=True)
+def solve(request: SolveRequest) -> SolveResponse:
+    return sample_solve(request)
+
+
+@app.post("/api/noise-sweep", response_model=SweepResponse)
+def noise_sweep(request: NoiseSweepRequest) -> SweepResponse:
+    return sample_noise_sweep(request)
