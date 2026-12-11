@@ -43,6 +43,13 @@ def run_qaoa(n: int, edges: list, p: int = 1, restarts: int = 30, seed: int = 0,
     costs = compute_costs(n, edges)
     max_cut = costs.max()
 
+    def neg_expected_cut(x: np.ndarray) -> float:
+        # Check the time limit on every evaluation (like the Qiskit and PennyLane solvers), not only
+        # between restarts, so one long restart can't run past the API's limit.
+        if deadline is not None:
+            deadline.check()
+        return -expected_cut(x, p, costs)
+
     rng = np.random.default_rng(seed)
     best = None
     t0 = time.time()
@@ -56,7 +63,7 @@ def run_qaoa(n: int, edges: list, p: int = 1, restarts: int = 30, seed: int = 0,
             rng.uniform(0, np.pi / 2, p)
         ])
         res = minimize(
-            lambda x: -expected_cut(x, p, costs),  # costs passed explicitly (not closed over global)
+            neg_expected_cut,
             x0,
             method="COBYLA",
             options={"maxiter": 500, "rhobeg": 0.3}

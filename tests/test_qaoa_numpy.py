@@ -98,3 +98,22 @@ def test_deadline_stops_the_solver():
 
     with pytest.raises(Expired):
         run_qaoa(4, K4, p=1, restarts=5, seed=0, deadline=ExpiredDeadline())
+
+
+def test_deadline_is_checked_during_a_restart():
+    """One long restart must not run past the time limit: the check happens on every evaluation."""
+    class Expired(Exception):
+        pass
+
+    class ExpiresAfter:
+        def __init__(self, checks):
+            self.left = checks
+
+        def check(self):
+            self.left -= 1
+            if self.left < 0:
+                raise Expired
+
+    # Only 1 restart: before the fix there was just one check (before the restart), so this never stopped.
+    with pytest.raises(Expired):
+        run_qaoa(4, K4, p=1, restarts=1, seed=0, deadline=ExpiresAfter(checks=5))
