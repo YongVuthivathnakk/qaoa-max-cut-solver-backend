@@ -61,13 +61,17 @@ def test_solve_depth_sets_the_number_of_angles():
 
 
 def test_solve_with_noise_and_mitigation():
-    body = post_solve(noise=NOISE, mitigation={"readout": True, "zne": True},
-                      objective={"type": "cvar", "alpha": 0.25}).json()
+    body = post_solve(noise=NOISE, mitigation={"readout": True, "zne": True}).json()
     SolveResponse.model_validate(body)
     noise = body["qaoa"]["noise"]
     assert noise["noisy"]["expected_cut"] < noise["ideal"]["expected_cut"]  # noise makes it worse
     assert [m["name"] for m in noise["mitigated"]] == ["readout", "zne", "readout+zne"]
-    assert noise["cvar"]["alpha"] == 0.25
+
+
+def test_solve_with_cvar_objective():
+    body = post_solve(noise=NOISE, objective={"type": "cvar", "alpha": 0.25}).json()
+    SolveResponse.model_validate(body)
+    assert body["qaoa"]["noise"]["cvar"]["alpha"] == 0.25
 
 
 def test_solve_classical_only():

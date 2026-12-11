@@ -137,3 +137,87 @@ def test_solve_answers_504_when_it_passes_the_time_limit(monkeypatch):
     response = client.post("/api/solve", json={**K4, "backend": "numpy"})
     assert response.status_code == 504
     assert "time limit" in response.json()["detail"]
+
+
+# ── Noise: the real noisy simulation and error mitigation ────────────────────
+
+NO_NOISE = {"p1": 0.0, "p2": 0.0, "readout": 0.0}
+GATE_NOISE = {"p1": 0.005, "p2": 0.05, "readout": 0.0}
+READOUT_ONLY = {"p1": 0.0, "p2": 0.0, "r01": 0.02, "r10": 0.08, "readout": 0.0}
+MIXED_NOISE = {"p1": 0.005, "p2": 0.05, "r01": 0.02, "r10": 0.05, "readout": 0.0}
+
+
+def noise_of(graph: dict, **settings) -> dict:
+    return solve(graph, backend="numpy", restarts=2, **settings)["qaoa"]["noise"]
+
+
+def test_zero_noise_gives_the_ideal_result():
+    noise = noise_of(K4, noise=NO_NOISE)
+    assert noise["noisy"]["expected_cut"] == pytest.approx(noise["ideal"]["expected_cut"], abs=1e-9)
+
+
+def test_gate_noise_lowers_the_result():
+    noise = noise_of(FIVE_NODE, noise=GATE_NOISE)
+    assert noise["noisy"]["expected_cut"] < noise["ideal"]["expected_cut"]
+    for point in (noise["ideal"], noise["noisy"]):
+        assert sum(point["probabilities"].values()) == pytest.approx(1.0)
+        assert 0.0 <= point["p_optimal"] <= 1.0
+
+
+def test_readout_fix_exactly_undoes_readout_error():
+    noise = noise_of(FIVE_NODE, noise={**READOUT_ONLY, "train_on": "ideal"}, mitigation={"readout": True})
+    fixed = noise["mitigated"][0]
+    assert fixed["name"] == "readout"
+    assert noise["noisy"]["expected_cut"] < noise["ideal"]["expected_cut"]
+    assert fixed["expected_cut"] == pytest.approx(noise["ideal"]["expected_cut"], abs=1e-9)
+    for bits, prob in noise["ideal"]["probabilities"].items():
+        assert fixed["probabilities"][bits] == pytest.approx(prob, abs=1e-9)
+
+
+def test_zne_moves_the_result_back_towards_ideal():
+    noise = noise_of(FIVE_NODE, noise=GATE_NOISE, mitigation={"zne": True})
+    zne = noise["mitigated"][0]
+    ideal, noisy = noise["ideal"]["expected_cut"], noise["noisy"]["expected_cut"]
+    assert zne["name"] == "zne"
+    assert abs(zne["expected_cut"] - ideal) < abs(noisy - ideal)
+    detail = zne["zne"]
+    assert detail["factors"] == [1, 3, 5] and detail["method"] == "richardson"
+    assert detail["values"][0] == pytest.approx(noisy)              # noise x1 is the plain noisy run
+    assert detail["values"] == sorted(detail["values"], reverse=True)  # more noise, lower cut
+
+
+def test_readout_fix_and_zne_together_beat_either_alone():
+    noise = noise_of(FIVE_NODE, noise=MIXED_NOISE, mitigation={"readout": True, "zne": True})
+    ideal = noise["ideal"]["expected_cut"]
+    gap = {m["name"]: abs(m["expected_cut"] - ideal) for m in noise["mitigated"]}
+    assert list(gap) == ["readout", "zne", "readout+zne"]
+    assert gap["readout+zne"] < min(gap["readout"], gap["zne"])
+
+
+def test_cvar_scores_the_best_part_of_the_results():
+    full = noise_of(K4, noise=GATE_NOISE, objective={"type": "cvar", "alpha": 1.0})
+    assert full["cvar"]["value"] == pytest.approx(full["noisy"]["expected_cut"])  # alpha 1 = plain average
+    top = noise_of(K4, noise=GATE_NOISE, objective={"type": "cvar", "alpha": 0.25})
+    assert top["cvar"]["value"] > top["noisy"]["expected_cut"]
+    assert top["cvar"]["value"] <= 4.0 + 1e-9
+
+
+def test_shots_give_a_best_of_shots_cut():
+    with_shots = noise_of(K4, noise={**GATE_NOISE, "shots": 1000})
+    assert with_shots["noisy"]["best_of_shots"] == 4.0
+    assert noise_of(K4, noise=GATE_NOISE)["noisy"].get("best_of_shots") is None
+
+
+def test_noise_summary_fields():
+    noise = noise_of(K4, p=2, noise=GATE_NOISE)
+    assert noise["random_guess_ratio"] == pytest.approx(0.75)        # 6 edges / 2 out of max cut 4
+    assert noise["gate_counts"] == {"h": 4, "rx": 8, "rzz": 12, "cnot_equivalent": 24}
+    assert noise["model"]["p2"] == 0.05 and noise["model"]["train_on"] == "noisy"  # defaults echoed too
+    assert noise.get("cvar") is None                                 # null when not asked for
+
+
+def test_noise_settings_are_checked_for_large_graphs():
+    nine_nodes = {"nodes": list(range(9)), "edges": [[i, i + 1] for i in range(8)]}
+    response = client.post("/api/solve", json={**nine_nodes, "noise": GATE_NOISE})
+    assert response.status_code == 422
+    assert "n ≤ 8" in str(response.json()["detail"])
