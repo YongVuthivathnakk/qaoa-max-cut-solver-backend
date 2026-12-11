@@ -56,7 +56,7 @@ def test_solve_on_numpy_has_no_simulator_extras():
 
 
 def test_solve_depth_sets_the_number_of_angles():
-    params = post_solve(p=3).json()["qaoa"]["params"]
+    params = post_solve(p=3, restarts=1).json()["qaoa"]["params"]
     assert len(params["gamma"]) == 3 and len(params["beta"]) == 3
 
 
