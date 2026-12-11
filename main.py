@@ -5,6 +5,8 @@ The endpoints follow the API contract (models/request.py and models/response.py)
 with "noise" set, the noisy density-matrix simulation with error mitigation.
 /api/noise-sweep repeats the noisy solve over a list of depths p or 2-qubit noise levels p2.
 """
+import os
+
 import numpy as np
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,10 +28,13 @@ from solvers.qaoa_solver import qaoa_state, run_qaoa
 
 app = FastAPI(title="QAOA Max-Cut Solver API", version="0.1.0")
 
-# Lets the Next.js dev server (port 3000) call this API
+# Which web pages may call this API from the browser (CORS). The frontend on this computer is always allowed, on
+# any port (port 3000 is often taken by another program). A deployed frontend is added with the ALLOWED_ORIGINS
+# environment variable, a comma-separated list such as "https://our-app.vercel.app".
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=[o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()],
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_methods=["*"],
     allow_headers=["*"],
 )

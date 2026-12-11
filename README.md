@@ -111,6 +111,7 @@ variables, e.g. `docker run -p 8000:8000 -e REQUEST_TIME_LIMIT_SECONDS=120 qaoa-
 | `PORT` | 8000 | Port the server listens on |
 | `REQUEST_TIME_LIMIT_SECONDS` | 60 | Longest a solve may run before it gets a 504 |
 | `MAX_CONCURRENT_SOLVES` | 2 | Solves at the same time before new ones get a 503 |
+| `ALLOWED_ORIGINS` | (none) | Extra web addresses allowed to call the API from the browser, comma-separated, e.g. `https://our-app.vercel.app`. The frontend on this computer is always allowed. |
 
 ## Running the tests
 
@@ -125,9 +126,11 @@ The solver tests are in `tests/`. Add `-v` to see each test by name.
 ## Running with the frontend
 
 1. Start the backend as described above (port `8000`).
-2. In another terminal, start the frontend from `../qaoa-max-cut-solver-frontend` (port `3000`).
+2. In another terminal, start the frontend from `../qaoa-max-cut-solver-frontend`.
 
-The backend only accepts browser requests from `http://localhost:3000`. If the frontend runs on a different address, add it to `allow_origins` in `main.py`.
+The backend accepts browser requests from a frontend on this computer (`http://localhost` or `http://127.0.0.1`, on any
+port). A frontend on another address, such as a deployed site, must be added to the `ALLOWED_ORIGINS` environment
+variable (see the table above).
 
 ## Adding a new package
 
@@ -148,5 +151,5 @@ Commit the updated `requirements.txt` so everyone else gets the package with `pi
 | `Address already in use` | Another program is using port 8000. Stop it, or run `fastapi dev main.py --port 8001`. |
 | Windows: `running scripts is disabled on this system` | Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` in PowerShell once, then activate again. |
 | A package fails to install on Python 3.14 | Some packages are not built for 3.14 yet. Install Python 3.12, delete `.venv`, and create it again with `python3.12 -m venv .venv`. |
-| The frontend shows a CORS error | Check that the frontend's address is listed in `allow_origins` in `main.py`. |
+| The frontend shows `Failed to fetch` | Check that the backend is running: http://localhost:8000/api/health should show `{"status":"ok"}`. A deployed frontend's address must also be in `ALLOWED_ORIGINS`. |
 # qaoa-max-cut-solver-backend
