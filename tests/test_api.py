@@ -1,0 +1,120 @@
+"""API tests: send real HTTP requests to the app, the way the frontend will."""
+import pytest
+from fastapi.testclient import TestClient
+
+from main import app
+from models.response import SolveResponse, SweepResponse
+
+client = TestClient(app)
+
+K4 = {"nodes": [0, 1, 2, 3], "edges": [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]}
+NOISE = {"p1": 0.01, "p2": 0.02, "readout": 0.02}
+
+
+def post_solve(**overrides):
+    return client.post("/api/solve", json={**K4, **overrides})
+
+
+# ── /api/health ──────────────────────────────────────────────────────────────
+
+def test_health():
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+# ── /api/solve ───────────────────────────────────────────────────────────────
+
+def test_solve_default_request():
+    response = post_solve()
+    assert response.status_code == 200
+    body = response.json()
+    SolveResponse.model_validate(body)                                    # matches the contract
+    assert body["graph"]["max_cut"] == 4.0
+    assert len(body["qaoa"]["probabilities"]) == 16
+    assert sum(body["qaoa"]["probabilities"].values()) == pytest.approx(1.0)
+    assert "noise" not in body["qaoa"]                                    # noise off: key left out
+    assert set(body["classical"]) == {"brute_force", "greedy", "local_search"}  # default algorithms
+
+
+def test_solve_on_qiskit_aer_returns_shots_and_counts():
+    qaoa = post_solve(backend="qiskit_aer", shots=2000).json()["qaoa"]
+    assert qaoa["backend"] == "qiskit_aer" and qaoa["shots"] == 2000
+    assert sum(qaoa["counts"].values()) == 2000
+    assert qaoa["circuit_qasm"].startswith("OPENQASM 2.0")
+
+
+def test_solve_on_pennylane():
+    qaoa = post_solve(backend="pennylane").json()["qaoa"]
+    assert qaoa["backend"] == "pennylane"
+    assert "counts" not in qaoa
+
+
+def test_solve_on_numpy_has_no_simulator_extras():
+    qaoa = post_solve(backend="numpy").json()["qaoa"]
+    assert not {"backend", "shots", "counts", "circuit_qasm"} & set(qaoa)
+
+
+def test_solve_depth_sets_the_number_of_angles():
+    params = post_solve(p=3).json()["qaoa"]["params"]
+    assert len(params["gamma"]) == 3 and len(params["beta"]) == 3
+
+
+def test_solve_with_noise_and_mitigation():
+    body = post_solve(noise=NOISE, mitigation={"readout": True, "zne": True},
+                      objective={"type": "cvar", "alpha": 0.25}).json()
+    SolveResponse.model_validate(body)
+    noise = body["qaoa"]["noise"]
+    assert noise["noisy"]["expected_cut"] < noise["ideal"]["expected_cut"]  # noise makes it worse
+    assert [m["name"] for m in noise["mitigated"]] == ["readout", "zne", "readout+zne"]
+    assert noise["cvar"]["alpha"] == 0.25
+
+
+def test_solve_classical_only():
+    body = post_solve(algorithms=["goemans_williamson"]).json()
+    assert body["qaoa"] is None
+    assert body["classical"]["goemans_williamson"]["ratio"] == 1.0
+
+
+# ── Bad requests get a 422 with a readable reason ────────────────────────────
+
+@pytest.mark.parametrize("bad, reason", [
+    ({"edges": [[0, 9]]}, "not in nodes"),
+    ({"edges": [[1, 1]]}, "self-loop"),
+    ({"backend": "cirq"}, "backend"),
+    ({"p": 7}, "p"),
+])
+def test_bad_solve_requests_are_rejected(bad, reason):
+    response = post_solve(**bad)
+    assert response.status_code == 422
+    assert reason in str(response.json()["detail"])
+
+
+def test_old_paths_are_gone():
+    assert client.get("/health").status_code == 404
+    assert client.post("/solve", json=K4).status_code == 404
+
+
+# ── /api/noise-sweep ─────────────────────────────────────────────────────────
+
+def test_noise_sweep_over_depth():
+    body = client.post("/api/noise-sweep", json={**K4, "noise": NOISE,
+                                                 "sweep": {"kind": "p", "values": [3, 1, 2]}}).json()
+    SweepResponse.model_validate(body)
+    assert [pt["x"] for pt in body["points"]] == [1, 2, 3]                # sorted
+    assert body["random_guess_ratio"] == pytest.approx(0.75)
+
+
+def test_noise_sweep_over_2q_noise_with_mitigation():
+    body = client.post("/api/noise-sweep", json={
+        **K4, "noise": NOISE, "mitigation": {"readout": True, "zne": True},
+        "sweep": {"kind": "p2", "values": [0.0, 0.05, 0.1]},
+    }).json()
+    noisy = [pt["noisy"] for pt in body["points"]]
+    assert noisy == sorted(noisy, reverse=True)                           # more noise, lower ratio
+    assert all(pt["zne"] is not None for pt in body["points"])
+
+
+def test_bad_noise_sweep_is_rejected():
+    response = client.post("/api/noise-sweep", json={**K4, "noise": NOISE, "sweep": {"kind": "p", "values": [5]}})
+    assert response.status_code == 422

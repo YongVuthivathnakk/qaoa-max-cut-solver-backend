@@ -67,43 +67,34 @@ The server starts at http://127.0.0.1:8000 and restarts by itself when you save 
 
 | URL | What it is |
 | --- | --- |
-| http://127.0.0.1:8000/health | Returns `{"status": "ok"}` when the server is running |
+| http://127.0.0.1:8000/api/health | Returns `{"status": "ok"}` when the server is running |
 | http://127.0.0.1:8000/docs | Interactive API docs where you can try each endpoint |
 
 To stop the server, press `Ctrl + C`.
 
 ## API endpoints
 
-### `GET /health`
+| Method | Path | What it does |
+| --- | --- | --- |
+| GET | `/api/health` | Checks that the server is running |
+| POST | `/api/solve` | Solves Max-Cut for one graph with QAOA and the classical algorithms |
+| POST | `/api/noise-sweep` | Runs QAOA with noise across a range of depths or noise strengths |
 
-Checks that the server is running.
-
-```json
-{ "status": "ok" }
-```
-
-### `POST /solve`
-
-Takes a graph and returns the solver result. Nodes are numbered from `0`, and each edge is a pair of node numbers.
-
-Request body:
-
-```json
-{
-  "num_nodes": 4,
-  "edges": [[0, 1], [1, 2], [2, 3], [3, 0]]
-}
-```
+The full request and response formats are in [docs/CONTRACT.md](docs/CONTRACT.md), and the machine-readable
+version the frontend generates its types from is [docs/openapi.json](docs/openapi.json).
 
 Try it from the terminal:
 
 ```bash
-curl -X POST http://127.0.0.1:8000/solve \
+curl -X POST http://127.0.0.1:8000/api/solve \
   -H "Content-Type: application/json" \
-  -d '{"num_nodes": 4, "edges": [[0,1],[1,2],[2,3],[3,0]]}'
+  -d '{"nodes": [0,1,2,3], "edges": [[0,1],[1,2],[2,3],[3,0]], "backend": "pennylane"}'
 ```
 
-> The QAOA solver is not connected yet. For now, `/solve` only returns the number of nodes and edges it received.
+> The solvers are not connected to the API yet. For now, `/api/solve` and `/api/noise-sweep` return sample data
+> in the final format.
+
+After changing `models/` or the endpoints, regenerate the contract file with `python scripts/export_openapi.py`.
 
 ## Running the tests
 
