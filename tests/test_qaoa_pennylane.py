@@ -3,8 +3,8 @@ import numpy as np
 import pytest
 
 from solvers.graph_utils import compute_costs
-from solvers.qaoa_pennylane import build_probs_fn, qaoa_probs_pennylane
-from solvers.qaoa_solver import qaoa_state
+from solvers.qaoa_pennylane import build_probs_fn, qaoa_probs_pennylane, run_qaoa_pennylane
+from solvers.qaoa_solver import qaoa_state, run_qaoa
 from tests.test_qaoa_qiskit import aer_probs
 
 K4 = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]
@@ -60,3 +60,52 @@ def test_built_circuit_can_be_reused():
     probs_fn = build_probs_fn(4, K4, 1)
     for params in ([0.1, 0.2], [0.5, 0.3], [1.0, 0.7]):
         assert np.allclose(probs_fn(np.array(params)), numpy_probs(4, K4, np.array(params), 1), atol=1e-10)
+
+
+# ── Full solver (COBYLA with restarts) ───────────────────────────────────────
+
+@pytest.fixture(scope="module")
+def k4_pennylane():
+    return run_qaoa_pennylane(4, K4, p=1, restarts=3, seed=0)
+
+
+def test_solver_returns_the_numpy_keys_plus_backend(k4_pennylane):
+    numpy_keys = {"p", "params", "exp_cut", "ratio", "probs", "evals", "time"}
+    assert set(k4_pennylane) == numpy_keys | {"backend"}
+    assert k4_pennylane["backend"] == "pennylane"
+    assert len(k4_pennylane["params"]) == 2 and len(k4_pennylane["probs"]) == 16
+
+
+def test_k4_result_is_valid(k4_pennylane):
+    assert len(K4) / 2 < k4_pennylane["exp_cut"] <= 4  # better than a random cut, never above the max
+    assert 0 < k4_pennylane["ratio"] <= 1
+    assert np.isclose(k4_pennylane["probs"].sum(), 1.0)
+
+
+def test_solver_reaches_the_same_cut_as_numpy(k4_pennylane):
+    numpy_result = run_qaoa(4, K4, p=1, restarts=3, seed=0)
+    assert k4_pennylane["exp_cut"] == pytest.approx(numpy_result["exp_cut"], abs=1e-6)
+
+
+def test_cycle4_p1_reaches_known_optimum():
+    # For a triangle-free 2-regular graph, the best p=1 QAOA expectation is 0.75 per edge.
+    result = run_qaoa_pennylane(4, CYCLE4, p=1, restarts=5, seed=0)
+    assert result["exp_cut"] == pytest.approx(3.0, abs=1e-3)
+
+
+def test_same_seed_gives_the_same_result(k4_pennylane):
+    again = run_qaoa_pennylane(4, K4, p=1, restarts=3, seed=0)
+    assert again["exp_cut"] == k4_pennylane["exp_cut"]
+    assert np.array_equal(again["params"], k4_pennylane["params"])
+
+
+def test_deadline_stops_the_pennylane_solver():
+    class Expired(Exception):
+        pass
+
+    class ExpiredDeadline:
+        def check(self):
+            raise Expired
+
+    with pytest.raises(Expired):
+        run_qaoa_pennylane(4, K4, p=1, restarts=2, deadline=ExpiredDeadline())
