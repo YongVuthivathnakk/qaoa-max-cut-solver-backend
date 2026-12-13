@@ -1,15 +1,16 @@
 """FastAPI application for the QAOA Max-Cut solver.
 
-The endpoints follow the API contract (models/request.py and models/response.py). For now /api/solve and
-/api/noise-sweep return sample data (sample_data.py) so the frontend can be built against the real shapes;
-Part B of the Backend 2 plan connects the real solvers.
+The endpoints follow the API contract (models/request.py and models/response.py) and run the real solvers
+(solve_service.py). Each solve takes one of the limited solve slots: 503 when all are busy, 504 when it runs past
+the time limit (limits.py).
 """
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+import solve_service
+from limits import solve_slot
 from models.request import NoiseSweepRequest, SolveRequest
 from models.response import SolveResponse, SweepResponse
-from sample_data import sample_noise_sweep, sample_solve
 
 app = FastAPI(title="QAOA Max-Cut Solver API", version="0.1.0")
 
@@ -30,9 +31,11 @@ def health():
 # exclude_unset leaves out fields that don't apply, e.g. no "noise" key when noise is off
 @app.post("/api/solve", response_model=SolveResponse, response_model_exclude_unset=True)
 def solve(request: SolveRequest) -> SolveResponse:
-    return sample_solve(request)
+    with solve_slot() as deadline:
+        return solve_service.solve(request, deadline)
 
 
 @app.post("/api/noise-sweep", response_model=SweepResponse)
 def noise_sweep(request: NoiseSweepRequest) -> SweepResponse:
-    return sample_noise_sweep(request)
+    with solve_slot() as deadline:
+        return solve_service.noise_sweep(request, deadline)

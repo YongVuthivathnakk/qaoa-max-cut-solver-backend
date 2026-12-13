@@ -1,4 +1,5 @@
 """API tests: send real HTTP requests to the app, the way the frontend will."""
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -118,3 +119,66 @@ def test_noise_sweep_over_2q_noise_with_mitigation():
 def test_bad_noise_sweep_is_rejected():
     response = client.post("/api/noise-sweep", json={**K4, "noise": NOISE, "sweep": {"kind": "p", "values": [5]}})
     assert response.status_code == 422
+
+
+# ── Real solvers: results that made-up data could not produce ────────────────
+
+RING8 = {"nodes": list(range(8)), "edges": [[i, (i + 1) % 8] for i in range(8)]}
+
+
+@pytest.mark.parametrize("backend", ["numpy", "qiskit_aer", "pennylane"])
+def test_solve_reproduces_the_paper_ring_result(backend):
+    # Wang et al., PRA 97, 022304 (2018): p=1 QAOA on an even ring reaches ratio 3/4
+    qaoa = client.post("/api/solve", json={**RING8, "p": 1, "restarts": 3, "backend": backend}).json()["qaoa"]
+    assert qaoa["approximation_ratio"] == pytest.approx(0.75, abs=1e-4)
+    assert qaoa["optimal_bitstrings"] == ["01010101", "10101010"]
+
+
+def test_reported_angles_give_the_reported_expected_cut():
+    from solvers.graph_utils import compute_costs
+    from solvers.qaoa_solver import expected_cut
+
+    qaoa = post_solve(backend="qiskit_aer", p=2, restarts=3).json()["qaoa"]
+    params = np.array(qaoa["params"]["gamma"] + qaoa["params"]["beta"])
+    edges = [tuple(e) for e in K4["edges"]]
+    assert expected_cut(params, 2, compute_costs(4, edges)) == pytest.approx(qaoa["expected_cut"], abs=1e-6)
+
+
+def test_classical_results_are_real_cuts():
+    body = post_solve(algorithms=["brute_force", "greedy", "local_search", "random_sampling",
+                                  "goemans_williamson"]).json()
+    assert body["classical"]["brute_force"]["ratio"] == 1.0
+    for result in body["classical"].values():
+        bits = result["bitstring"][::-1]                                 # node 0 is on the right
+        cut = sum(bits[u] != bits[v] for u, v in K4["edges"])
+        assert cut == result["cut"] and 0 < result["ratio"] <= 1
+
+
+def test_zero_noise_trained_on_ideal_matches_the_ideal_run():
+    noise = {"p1": 0, "p2": 0, "readout": 0, "train_on": "ideal"}
+    noise_result = post_solve(backend="numpy", noise=noise).json()["qaoa"]["noise"]
+    assert noise_result["noisy"]["expected_cut"] == pytest.approx(noise_result["ideal"]["expected_cut"], abs=1e-9)
+
+
+def test_noise_with_shots_samples_like_hardware():
+    noise = post_solve(noise={**NOISE, "shots": 1000}).json()["qaoa"]["noise"]
+    assert noise["noisy"]["best_of_shots"] == 4.0                       # K4's best cut shows up in 1000 shots
+    assert all(abs(prob * 1000 - round(prob * 1000)) < 1e-9 for prob in noise["noisy"]["probabilities"].values())
+    assert "best_of_shots" not in noise["ideal"]
+
+
+def test_noise_sweep_over_depth_follows_the_paper_on_a_ring():
+    ring6 = {"nodes": list(range(6)), "edges": [[i, (i + 1) % 6] for i in range(6)]}
+    body = client.post("/api/noise-sweep", json={**ring6, "noise": NOISE, "restarts": 5,
+                                                 "sweep": {"kind": "p", "values": [1, 2]}}).json()
+    ideal = [pt["ideal"] for pt in body["points"]]
+    assert ideal == pytest.approx([3 / 4, 5 / 6], abs=1e-3)               # (2p+1)/(2p+2)
+    assert all(pt["noisy"] < pt["ideal"] for pt in body["points"])
+
+
+def test_solve_past_the_time_limit_returns_504(monkeypatch):
+    import limits
+    monkeypatch.setattr(limits, "TIME_LIMIT_SECONDS", 0.0)
+    response = post_solve()
+    assert response.status_code == 504
+    assert "time limit" in response.json()["detail"]
