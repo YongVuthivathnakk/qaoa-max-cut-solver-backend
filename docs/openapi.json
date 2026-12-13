@@ -1,0 +1,1069 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "QAOA Max-Cut Solver API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/solve": {
+      "post": {
+        "summary": "Solve",
+        "operationId": "solve_api_solve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolveResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/noise-sweep": {
+      "post": {
+        "summary": "Noise Sweep",
+        "operationId": "noise_sweep_api_noise_sweep_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoiseSweepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SweepResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ClassicalResult": {
+        "properties": {
+          "cut": {
+            "type": "number",
+            "title": "Cut"
+          },
+          "bitstring": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bitstring"
+          },
+          "ratio": {
+            "type": "number",
+            "title": "Ratio"
+          },
+          "evaluations": {
+            "type": "integer",
+            "title": "Evaluations"
+          },
+          "time_seconds": {
+            "type": "number",
+            "title": "Time Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cut",
+          "bitstring",
+          "ratio",
+          "evaluations",
+          "time_seconds"
+        ],
+        "title": "ClassicalResult"
+      },
+      "CvarResult": {
+        "properties": {
+          "alpha": {
+            "type": "number",
+            "title": "Alpha"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alpha",
+          "value"
+        ],
+        "title": "CvarResult"
+      },
+      "GateCount": {
+        "properties": {
+          "h": {
+            "type": "integer",
+            "title": "H"
+          },
+          "rx": {
+            "type": "integer",
+            "title": "Rx"
+          },
+          "rzz": {
+            "type": "integer",
+            "title": "Rzz"
+          },
+          "cnot_equivalent": {
+            "type": "integer",
+            "title": "Cnot Equivalent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "h",
+          "rx",
+          "rzz",
+          "cnot_equivalent"
+        ],
+        "title": "GateCount"
+      },
+      "GraphInfo": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Edges"
+          },
+          "max_cut": {
+            "type": "number",
+            "title": "Max Cut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges",
+          "max_cut"
+        ],
+        "title": "GraphInfo"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "MitigatedPoint": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "expected_cut": {
+            "type": "number",
+            "title": "Expected Cut"
+          },
+          "approximation_ratio": {
+            "type": "number",
+            "title": "Approximation Ratio"
+          },
+          "p_optimal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Optimal"
+          },
+          "probabilities": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Probabilities"
+          },
+          "zne": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ZneDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "expected_cut",
+          "approximation_ratio",
+          "probabilities"
+        ],
+        "title": "MitigatedPoint"
+      },
+      "MitigationConfig": {
+        "properties": {
+          "readout": {
+            "type": "boolean",
+            "title": "Readout",
+            "default": false
+          },
+          "zne": {
+            "type": "boolean",
+            "title": "Zne",
+            "default": false
+          },
+          "zne_factors": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 2,
+            "title": "Zne Factors",
+            "default": [
+              1,
+              3,
+              5
+            ]
+          },
+          "zne_method": {
+            "type": "string",
+            "enum": [
+              "linear",
+              "richardson",
+              "exponential"
+            ],
+            "title": "Zne Method",
+            "default": "richardson"
+          }
+        },
+        "type": "object",
+        "title": "MitigationConfig"
+      },
+      "NoiseConfig": {
+        "properties": {
+          "p1": {
+            "type": "number",
+            "maximum": 0.05,
+            "minimum": 0.0,
+            "title": "P1",
+            "description": "1-qubit depolarizing prob"
+          },
+          "p2": {
+            "type": "number",
+            "maximum": 0.2,
+            "minimum": 0.0,
+            "title": "P2",
+            "description": "2-qubit depolarizing prob per RZZ"
+          },
+          "readout": {
+            "type": "number",
+            "exclusiveMaximum": 0.5,
+            "minimum": 0.0,
+            "title": "Readout",
+            "description": "Symmetric bit-flip readout prob"
+          },
+          "r01": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 0.5,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R01",
+            "description": "P(read 1 | 0); overrides readout"
+          },
+          "r10": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 0.5,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R10",
+            "description": "P(read 0 | 1); overrides readout"
+          },
+          "shots": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 100.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shots",
+            "description": "None = exact probs"
+          },
+          "train_on": {
+            "type": "string",
+            "enum": [
+              "noisy",
+              "ideal"
+            ],
+            "title": "Train On",
+            "default": "noisy"
+          },
+          "shot_noise_in_optimizer": {
+            "type": "boolean",
+            "title": "Shot Noise In Optimizer",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "p1",
+          "p2",
+          "readout"
+        ],
+        "title": "NoiseConfig"
+      },
+      "NoisePoint": {
+        "properties": {
+          "expected_cut": {
+            "type": "number",
+            "title": "Expected Cut"
+          },
+          "approximation_ratio": {
+            "type": "number",
+            "title": "Approximation Ratio"
+          },
+          "p_optimal": {
+            "type": "number",
+            "title": "P Optimal"
+          },
+          "probabilities": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Probabilities"
+          },
+          "most_frequent_bitstring": {
+            "type": "string",
+            "title": "Most Frequent Bitstring"
+          },
+          "best_of_shots": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Of Shots"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected_cut",
+          "approximation_ratio",
+          "p_optimal",
+          "probabilities",
+          "most_frequent_bitstring"
+        ],
+        "title": "NoisePoint"
+      },
+      "NoiseResult": {
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/NoiseConfig"
+          },
+          "random_guess_ratio": {
+            "type": "number",
+            "title": "Random Guess Ratio"
+          },
+          "gate_counts": {
+            "$ref": "#/components/schemas/GateCount"
+          },
+          "ideal": {
+            "$ref": "#/components/schemas/NoisePoint"
+          },
+          "noisy": {
+            "$ref": "#/components/schemas/NoisePoint"
+          },
+          "mitigated": {
+            "items": {
+              "$ref": "#/components/schemas/MitigatedPoint"
+            },
+            "type": "array",
+            "title": "Mitigated"
+          },
+          "cvar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CvarResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "random_guess_ratio",
+          "gate_counts",
+          "ideal",
+          "noisy",
+          "mitigated"
+        ],
+        "title": "NoiseResult"
+      },
+      "NoiseSweepRequest": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "minItems": 2,
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "maxItems": 66,
+            "minItems": 1,
+            "title": "Edges"
+          },
+          "noise": {
+            "$ref": "#/components/schemas/NoiseConfig"
+          },
+          "mitigation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MitigationConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "objective": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectiveConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "restarts": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Restarts",
+            "default": 3
+          },
+          "seed": {
+            "type": "integer",
+            "maximum": 4294967295.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "default": 42
+          },
+          "sweep": {
+            "$ref": "#/components/schemas/SweepConfig"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges",
+          "noise",
+          "sweep"
+        ],
+        "title": "NoiseSweepRequest"
+      },
+      "ObjectiveConfig": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "mean",
+              "cvar"
+            ],
+            "title": "Type",
+            "default": "mean"
+          },
+          "alpha": {
+            "type": "number",
+            "maximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Alpha",
+            "default": 1.0
+          }
+        },
+        "type": "object",
+        "title": "ObjectiveConfig"
+      },
+      "QAOAResult": {
+        "properties": {
+          "expected_cut": {
+            "type": "number",
+            "title": "Expected Cut"
+          },
+          "approximation_ratio": {
+            "type": "number",
+            "title": "Approximation Ratio"
+          },
+          "optimal_bitstrings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Optimal Bitstrings"
+          },
+          "probabilities": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Probabilities"
+          },
+          "params": {
+            "additionalProperties": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Params"
+          },
+          "p": {
+            "type": "integer",
+            "title": "P"
+          },
+          "evaluations": {
+            "type": "integer",
+            "title": "Evaluations"
+          },
+          "time_seconds": {
+            "type": "number",
+            "title": "Time Seconds"
+          },
+          "backend": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backend"
+          },
+          "shots": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shots"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts"
+          },
+          "circuit_qasm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Circuit Qasm"
+          },
+          "noise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoiseResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected_cut",
+          "approximation_ratio",
+          "optimal_bitstrings",
+          "probabilities",
+          "params",
+          "p",
+          "evaluations",
+          "time_seconds"
+        ],
+        "title": "QAOAResult"
+      },
+      "SolveRequest": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "minItems": 2,
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "maxItems": 66,
+            "minItems": 1,
+            "title": "Edges"
+          },
+          "p": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "P",
+            "default": 1
+          },
+          "restarts": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Restarts",
+            "default": 10
+          },
+          "seed": {
+            "type": "integer",
+            "maximum": 4294967295.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "default": 42
+          },
+          "algorithms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Algorithms",
+            "default": [
+              "qaoa",
+              "brute_force",
+              "greedy",
+              "local_search"
+            ]
+          },
+          "backend": {
+            "type": "string",
+            "enum": [
+              "qiskit_aer",
+              "pennylane",
+              "numpy"
+            ],
+            "title": "Backend",
+            "description": "Where the ideal QAOA circuit runs: Qiskit Aer or PennyLane quantum simulator, or the NumPy statevector",
+            "default": "qiskit_aer"
+          },
+          "shots": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 100.0,
+            "title": "Shots",
+            "description": "Measurement shots for the qiskit_aer backend",
+            "default": 1024
+          },
+          "noise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoiseConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mitigation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MitigationConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "objective": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectiveConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges"
+        ],
+        "title": "SolveRequest"
+      },
+      "SolveResponse": {
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/GraphInfo"
+          },
+          "qaoa": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QAOAResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "classical": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ClassicalResult"
+            },
+            "type": "object",
+            "title": "Classical"
+          }
+        },
+        "type": "object",
+        "required": [
+          "graph",
+          "qaoa",
+          "classical"
+        ],
+        "title": "SolveResponse"
+      },
+      "SweepConfig": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "p",
+              "p2"
+            ],
+            "title": "Kind"
+          },
+          "values": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Values"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "values"
+        ],
+        "title": "SweepConfig"
+      },
+      "SweepPoint": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "ideal": {
+            "type": "number",
+            "title": "Ideal"
+          },
+          "noisy": {
+            "type": "number",
+            "title": "Noisy"
+          },
+          "readout": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readout"
+          },
+          "zne": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zne"
+          },
+          "readout_zne": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readout Zne"
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "ideal",
+          "noisy"
+        ],
+        "title": "SweepPoint"
+      },
+      "SweepResponse": {
+        "properties": {
+          "random_guess_ratio": {
+            "type": "number",
+            "title": "Random Guess Ratio"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/SweepPoint"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "random_guess_ratio",
+          "points"
+        ],
+        "title": "SweepResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "ZneDetail": {
+        "properties": {
+          "factors": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Factors"
+          },
+          "values": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Values"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "fit": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Fit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "factors",
+          "values",
+          "method",
+          "fit"
+        ],
+        "title": "ZneDetail"
+      }
+    }
+  }
+}
