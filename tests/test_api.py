@@ -182,3 +182,30 @@ def test_solve_past_the_time_limit_returns_504(monkeypatch):
     response = post_solve()
     assert response.status_code == 504
     assert "time limit" in response.json()["detail"]
+
+
+# ── CORS: which frontends may call the API ───────────────────────────────────
+
+def preflight(app_client, origin):
+    return app_client.options("/api/solve", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
+
+
+def test_cors_allows_local_frontend_by_default():
+    assert preflight(client, "http://localhost:3000").headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert "access-control-allow-origin" not in preflight(client, "https://evil.example").headers
+
+
+def test_cors_origins_come_from_the_environment(monkeypatch):
+    import importlib
+
+    import main
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://qaoa-max-cut-solver-frontend.vercel.app/, http://localhost:3000")
+    try:
+        custom = TestClient(importlib.reload(main).app)
+        vercel = "https://qaoa-max-cut-solver-frontend.vercel.app"
+        assert preflight(custom, vercel).headers["access-control-allow-origin"] == vercel   # trailing slash ignored
+        assert preflight(custom, "http://localhost:3000").status_code == 200
+        assert "access-control-allow-origin" not in preflight(custom, "https://other.vercel.app").headers
+    finally:
+        monkeypatch.undo()
+        importlib.reload(main)

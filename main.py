@@ -4,6 +4,8 @@ The endpoints follow the API contract (models/request.py and models/response.py)
 (solve_service.py). Each solve takes one of the limited solve slots: 503 when all are busy, 504 when it runs past
 the time limit (limits.py).
 """
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -14,10 +16,17 @@ from models.response import SolveResponse, SweepResponse
 
 app = FastAPI(title="QAOA Max-Cut Solver API", version="0.1.0")
 
-# Lets the Next.js dev server (port 3000) call this API
+# Frontends that may call this API from a browser: a comma-separated list of exact origins (scheme + host, no
+# trailing slash), e.g. ALLOWED_ORIGINS="https://qaoa-max-cut-solver-frontend.vercel.app,http://localhost:3000".
+ALLOWED_ORIGINS = [
+    origin.strip().rstrip("/")
+    for origin in os.environ.get("ALLOWED_ORIGINS", "http://localhost:3000").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )

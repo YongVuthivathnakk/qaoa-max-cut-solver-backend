@@ -113,7 +113,14 @@ The solver tests are in `tests/`. Add `-v` to see each test by name.
 1. Start the backend as described above (port `8000`).
 2. In another terminal, start the frontend from `../qaoa-max-cut-solver-frontend` (port `3000`).
 
-The backend only accepts browser requests from `http://localhost:3000`. If the frontend runs on a different address, add it to `allow_origins` in `main.py`.
+By default the backend only accepts browser requests from `http://localhost:3000`. To allow other frontends, set
+`ALLOWED_ORIGINS` to a comma-separated list of exact addresses (with `https://`, no trailing slash):
+
+```bash
+ALLOWED_ORIGINS="https://qaoa-max-cut-solver-frontend.vercel.app,http://localhost:3000" fastapi run main.py
+# or in Docker
+docker run --rm -p 8000:8000 -e ALLOWED_ORIGINS="https://qaoa-max-cut-solver-frontend.vercel.app,http://localhost:3000" qaoa-max-cut-solver
+```
 
 ## Adding a new package
 
@@ -134,5 +141,5 @@ Commit the updated `requirements.txt` so everyone else gets the package with `pi
 | `Address already in use` | Another program is using port 8000. Stop it, or run `fastapi dev main.py --port 8001`. |
 | Windows: `running scripts is disabled on this system` | Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` in PowerShell once, then activate again. |
 | A package fails to install on Python 3.14 | Some packages are not built for 3.14 yet. Install Python 3.12, delete `.venv`, and create it again with `python3.12 -m venv .venv`. |
-| The frontend shows a CORS error | Check that the frontend's address is listed in `allow_origins` in `main.py`. |
+| The frontend shows a CORS error | Check that the frontend's exact address is in `ALLOWED_ORIGINS`, then restart the backend. |
 # qaoa-max-cut-solver-backend
