@@ -91,8 +91,10 @@ curl -X POST http://127.0.0.1:8000/api/solve \
   -d '{"nodes": [0,1,2,3], "edges": [[0,1],[1,2],[2,3],[3,0]], "backend": "pennylane"}'
 ```
 
-> The solvers are not connected to the API yet. For now, `/api/solve` and `/api/noise-sweep` return sample data
-> in the final format.
+Both endpoints run the real solvers. The noise-free QAOA runs on the simulator named in `backend`. With noise on,
+the noisy runs use the density-matrix model in `solvers/qaoa_density.py`. Only 2 solves run at once (a third gets
+`503`), and each solve stops after 60 s (`504`). Change these with the `MAX_CONCURRENT_SOLVES` and
+`REQUEST_TIME_LIMIT_SECONDS` environment variables.
 
 After changing `models/` or the endpoints, regenerate the contract file with `python scripts/export_openapi.py`.
 

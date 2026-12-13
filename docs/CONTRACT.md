@@ -4,9 +4,9 @@ How the frontend and backend talk. The source of truth is the Pydantic models in
 `models/response.py`; [`openapi.json`](openapi.json) is generated from them. **Never hand-write API types:
 generate them from `openapi.json`.**
 
-> **Status: sample data.** All three endpoints already accept and return the final shapes, but
-> `/api/solve` and `/api/noise-sweep` return made-up (internally consistent) numbers until the real solvers are
-> connected. The shapes will not change when that happens.
+> **Status: live.** Both `/api/solve` and `/api/noise-sweep` run the real solvers (`solve_service.py`). The
+> noise-free QAOA runs on the simulator named in `backend`; with noise on, the noisy runs use the density-matrix
+> model (`solvers/qaoa_density.py`).
 
 ## Base URL
 
@@ -115,8 +115,8 @@ points[]   { x, ideal, noisy, readout?, zne?, readout_zne? }   sorted by x; valu
 | Status | When | Body |
 |---|---|---|
 | 422 | The request breaks a rule above | `{"detail": [{ "loc": [...], "msg": "...", ... }]}`; `msg` is readable, show it to the user |
-| 503 | *(coming in Part C)* The server is busy with other solves | `{"detail": "..."}`, retry after the `Retry-After` header |
-| 504 | *(coming in Part C)* The solve went over the time limit | `{"detail": "..."}` |
+| 503 | The server is busy with other solves | `{"detail": "..."}`, retry after the `Retry-After` header |
+| 504 | The solve went over the time limit | `{"detail": "..."}` |
 
 ## Generating the frontend types
 
