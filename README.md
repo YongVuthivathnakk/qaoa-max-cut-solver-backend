@@ -65,20 +65,20 @@ fastapi dev main.py
 
 The server starts at http://127.0.0.1:8000 and restarts by itself when you save a file.
 
-| URL | What it is |
-| --- | --- |
+| URL                              | What it is                                            |
+| -------------------------------- | ----------------------------------------------------- |
 | http://127.0.0.1:8000/api/health | Returns `{"status": "ok"}` when the server is running |
-| http://127.0.0.1:8000/docs | Interactive API docs where you can try each endpoint |
+| http://127.0.0.1:8000/docs       | Interactive API docs where you can try each endpoint  |
 
 To stop the server, press `Ctrl + C`.
 
 ## API endpoints
 
-| Method | Path | What it does |
-| --- | --- | --- |
-| GET | `/api/health` | Checks that the server is running |
-| POST | `/api/solve` | Solves Max-Cut for one graph with QAOA and the classical algorithms |
-| POST | `/api/noise-sweep` | Runs QAOA with noise across a range of depths or noise strengths |
+| Method | Path               | What it does                                                        |
+| ------ | ------------------ | ------------------------------------------------------------------- |
+| GET    | `/api/health`      | Checks that the server is running                                   |
+| POST   | `/api/solve`       | Solves Max-Cut for one graph with QAOA and the classical algorithms |
+| POST   | `/api/noise-sweep` | Runs QAOA with noise across a range of depths or noise strengths    |
 
 The full request and response formats are in [docs/CONTRACT.md](docs/CONTRACT.md), and the machine-readable
 version the frontend generates its types from is [docs/openapi.json](docs/openapi.json).
@@ -128,11 +128,22 @@ Commit the updated `requirements.txt` so everyone else gets the package with `pi
 
 ## Troubleshooting
 
-| Problem | Fix |
-| --- | --- |
-| `command not found: fastapi` | The virtual environment is not active. Run the activate command from step 3. |
-| `Address already in use` | Another program is using port 8000. Stop it, or run `fastapi dev main.py --port 8001`. |
-| Windows: `running scripts is disabled on this system` | Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` in PowerShell once, then activate again. |
-| A package fails to install on Python 3.14 | Some packages are not built for 3.14 yet. Install Python 3.12, delete `.venv`, and create it again with `python3.12 -m venv .venv`. |
-| The frontend shows a CORS error | Check that the frontend's address is listed in `allow_origins` in `main.py`. |
-# qaoa-max-cut-solver-backend
+| Problem                                               | Fix                                                                                                                                 |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `command not found: fastapi`                          | The virtual environment is not active. Run the activate command from step 3.                                                        |
+| `Address already in use`                              | Another program is using port 8000. Stop it, or run `fastapi dev main.py --port 8001`.                                              |
+| Windows: `running scripts is disabled on this system` | Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` in PowerShell once, then activate again.                                  |
+| A package fails to install on Python 3.14             | Some packages are not built for 3.14 yet. Install Python 3.12, delete `.venv`, and create it again with `python3.12 -m venv .venv`. |
+| The frontend shows a CORS error                       | Check that the frontend's exact address is in `ALLOWED_ORIGINS`, then restart the backend.                                          |
+
+## AI acknowledgement
+
+We used **Claude** (Claude Opus 5.5 by Anthropic, through the Claude Code coding assistant) during development of this backend in December 2026. It helped with:
+
+| Area                 | What the AI did                                                                                                                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Setup and docs       | Drafted this README (installation, running, troubleshooting), the `.gitignore`, and the "live" status notes in `docs/CONTRACT.md`.                                                                                                                           |
+| Connecting the API   | Wrote `solve_service.py` and the endpoint code in `main.py` that run the real solvers (NumPy, Qiskit Aer, PennyLane, noise and mitigation).                                                                                                                  |
+| Checking correctness | Reviewed the solvers and checked all three simulators against Wang et al., _Quantum Approximate Optimization Algorithm for MaxCut: A Fermionic View_, Phys. Rev. A 97, 022304 (2018): Theorem 1, Corollary 1 and the ring-of-disagrees ratios (2p+1)/(2p+2). |
+
+We reviewed and tested every AI-assisted change (with `pytest`) before merging it, and we are responsible for the final code. The QAOA approach, the project design and the decisions about what to build are our own.
